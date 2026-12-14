@@ -4,8 +4,15 @@ Spring Boot 4.2 REST API (Java 17, MySQL 8) for the demo Point of Sale system.
 
 ## Run locally
 
-1. Start MySQL 8. The `pos_db` schema is created on first start.
-2. Set environment variables:
+1. Start MySQL 8 (Windows service `MySQL80`). The `pos_db` schema is created on first start.
+2. Create your local settings file. It is git-ignored and must never be committed:
+   ```
+   cp .env.example .env
+   ```
+   Fill in `DB_USERNAME`, `DB_PASSWORD` and `APP_JWT_SECRET`. The app reads `.env` from the
+   directory it is started in. Real environment variables with the same names override it.
+
+   Available settings:
 
    | Variable | Required | Default | Notes |
    |---|---|---|---|

@@ -1,4 +1,4 @@
-# Demo POS — Backend
+# MOJO — Backend
 
 Spring Boot 4.2 REST API (Java 17, MySQL 8) for the demo Point of Sale system.
 

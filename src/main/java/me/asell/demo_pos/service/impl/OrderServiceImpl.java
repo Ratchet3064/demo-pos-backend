@@ -2,9 +2,12 @@ package me.asell.demo_pos.service.impl;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -13,7 +16,11 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import me.asell.demo_pos.dto.request.CheckoutLineRequest;
 import me.asell.demo_pos.dto.request.CheckoutRequest;
+import me.asell.demo_pos.dto.request.OrderFilter;
+import me.asell.demo_pos.dto.request.VoidOrderRequest;
 import me.asell.demo_pos.dto.response.OrderResponse;
+import me.asell.demo_pos.dto.response.OrderSummaryResponse;
+import me.asell.demo_pos.dto.response.PageResponse;
 import me.asell.demo_pos.entity.Customer;
 import me.asell.demo_pos.entity.Item;
 import me.asell.demo_pos.entity.Order;
@@ -22,13 +29,16 @@ import me.asell.demo_pos.entity.User;
 import me.asell.demo_pos.entity.enums.DiscountType;
 import me.asell.demo_pos.entity.enums.OrderStatus;
 import me.asell.demo_pos.entity.enums.PaymentMethod;
+import me.asell.demo_pos.exception.BadRequestException;
 import me.asell.demo_pos.exception.InsufficientStockException;
+import me.asell.demo_pos.exception.InvalidOrderStateException;
 import me.asell.demo_pos.exception.OperationNotAllowedException;
 import me.asell.demo_pos.exception.ResourceNotFoundException;
 import me.asell.demo_pos.mapper.OrderMapper;
 import me.asell.demo_pos.repository.CustomerRepository;
 import me.asell.demo_pos.repository.ItemRepository;
 import me.asell.demo_pos.repository.OrderRepository;
+import me.asell.demo_pos.repository.OrderSpecifications;
 import me.asell.demo_pos.repository.UserRepository;
 import me.asell.demo_pos.security.SecurityUtils;
 import me.asell.demo_pos.service.OrderService;
@@ -36,8 +46,11 @@ import me.asell.demo_pos.service.StockService;
 import me.asell.demo_pos.util.CheckoutCalculator;
 import me.asell.demo_pos.util.MoneyUtils;
 import me.asell.demo_pos.util.OrderNumberGenerator;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 /**
  * Checkout and order lookup. Every price and total is calculated here from the database; the
@@ -151,6 +164,86 @@ public class OrderServiceImpl implements OrderService {
 			throw new ResourceNotFoundException("Order", id);
 		}
 		return toView(order);
+	}
+
+	@Override
+	public PageResponse<OrderSummaryResponse> search(OrderFilter filter, Pageable pageable) {
+		List<Specification<Order>> specs = new ArrayList<>();
+		LocalDate from = filter.from();
+		LocalDate to = filter.to();
+		if (SecurityUtils.isAdmin()) {
+			if (filter.cashierId() != null) {
+				specs.add(OrderSpecifications.hasCashier(filter.cashierId()));
+			}
+		} else {
+			// Cashiers: own sales from today only (spec §6.5)
+			LocalDate today = LocalDate.now(clock);
+			from = today;
+			to = today;
+			specs.add(OrderSpecifications.hasCashier(SecurityUtils.currentUser().getId()));
+		}
+		if (from != null && to != null && from.isAfter(to)) {
+			throw new BadRequestException("The 'from' date must not be after the 'to' date.");
+		}
+		if (from != null) {
+			specs.add(OrderSpecifications.orderedFrom(from.atStartOfDay()));
+		}
+		if (to != null) {
+			specs.add(OrderSpecifications.orderedBefore(to.plusDays(1).atStartOfDay()));
+		}
+		if (StringUtils.hasText(filter.orderNumber())) {
+			specs.add(OrderSpecifications.orderNumberContains(filter.orderNumber()));
+		}
+		if (filter.customerId() != null) {
+			specs.add(OrderSpecifications.hasCustomer(filter.customerId()));
+		}
+		if (filter.paymentMethod() != null) {
+			specs.add(OrderSpecifications.hasPaymentMethod(filter.paymentMethod()));
+		}
+		if (filter.status() != null) {
+			specs.add(OrderSpecifications.hasStatus(filter.status()));
+		}
+		return PageResponse.from(orderRepository.findAll(Specification.allOf(specs), pageable).map(this::toSummaryView));
+	}
+
+	@Override
+	public PageResponse<OrderSummaryResponse> findByCustomer(Long customerId, Pageable pageable) {
+		if (!customerRepository.existsById(customerId)) {
+			throw new ResourceNotFoundException("Customer", customerId);
+		}
+		return PageResponse.from(orderRepository
+				.findAll(OrderSpecifications.hasCustomer(customerId), pageable)
+				.map(this::toSummaryView));
+	}
+
+	@Override
+	@Transactional
+	public OrderResponse voidOrder(Long id, VoidOrderRequest request) {
+		Order order = orderRepository.findByIdForUpdate(id)
+				.orElseThrow(() -> new ResourceNotFoundException("Order", id));
+		if (order.getStatus() != OrderStatus.COMPLETED) {
+			throw new InvalidOrderStateException("Order " + order.getOrderNumber() + " is already voided.");
+		}
+
+		// Lock the items (id order, as in checkout) before giving the stock back.
+		itemRepository.findAllByIdInForUpdate(
+				order.getLines().stream().map(line -> line.getItem().getId()).collect(Collectors.toSet()));
+		User admin = userRepository.getReferenceById(SecurityUtils.currentUser().getId());
+		stockService.restoreForVoid(order, admin);
+
+		order.setStatus(OrderStatus.VOIDED);
+		order.setVoidedBy(admin);
+		order.setVoidedAt(LocalDateTime.now(clock).truncatedTo(ChronoUnit.SECONDS));
+		order.setVoidReason(request.reason());
+
+		log.info("Order {} (total {}) voided by '{}': {}", order.getOrderNumber(), order.getTotal(),
+				SecurityUtils.currentUser().getUsername(), request.reason());
+		return toView(order);
+	}
+
+	private OrderSummaryResponse toSummaryView(Order order) {
+		OrderSummaryResponse summary = orderMapper.toSummary(order);
+		return SecurityUtils.isAdmin() ? summary : summary.withoutCostData();
 	}
 
 	private Customer findCustomerForSale(Long customerId) {

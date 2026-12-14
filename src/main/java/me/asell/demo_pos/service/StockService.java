@@ -26,5 +26,11 @@ public interface StockService {
 	 */
 	void decrementForSale(Order order, User cashier);
 
+	/**
+	 * Puts a voided order's quantities back into stock and logs a VOID_RETURN movement per line.
+	 * The order's items must already be locked by the caller.
+	 */
+	void restoreForVoid(Order order, User performedBy);
+
 	PageResponse<StockMovementResponse> findMovements(Long itemId, Pageable pageable);
 }

@@ -7,10 +7,12 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import me.asell.demo_pos.entity.Customer;
 import me.asell.demo_pos.entity.Item;
+import me.asell.demo_pos.entity.ShopSettings;
 import me.asell.demo_pos.entity.User;
 import me.asell.demo_pos.entity.enums.Role;
 import me.asell.demo_pos.repository.CustomerRepository;
 import me.asell.demo_pos.repository.ItemRepository;
+import me.asell.demo_pos.repository.ShopSettingsRepository;
 import me.asell.demo_pos.repository.UserRepository;
 import me.asell.demo_pos.service.StockService;
 import org.springframework.boot.CommandLineRunner;
@@ -21,7 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Loads demo data on first start (spec §9). Each section runs only when its table is empty.
- * Orders are added here by their feature branch.
+ * Sample order history is added here by the reports feature.
  */
 @Slf4j
 @Component
@@ -32,6 +34,7 @@ public class DataSeeder implements CommandLineRunner {
 	private final UserRepository userRepository;
 	private final ItemRepository itemRepository;
 	private final CustomerRepository customerRepository;
+	private final ShopSettingsRepository shopSettingsRepository;
 	private final StockService stockService;
 	private final PasswordEncoder passwordEncoder;
 
@@ -39,8 +42,22 @@ public class DataSeeder implements CommandLineRunner {
 	@Transactional
 	public void run(String... args) {
 		seedUsers();
+		seedShopSettings();
 		seedItems();
 		seedCustomers();
+	}
+
+	private void seedShopSettings() {
+		if (shopSettingsRepository.count() > 0) {
+			return;
+		}
+		shopSettingsRepository.save(ShopSettings.builder()
+				.shopName("Demo Retail Shop")
+				.address("No. 25, Galle Road, Colombo 03")
+				.phone("011 234 5678")
+				.receiptFooter("Thank you! Come again.")
+				.build());
+		log.info("Created demo shop settings.");
 	}
 
 	private void seedCustomers() {

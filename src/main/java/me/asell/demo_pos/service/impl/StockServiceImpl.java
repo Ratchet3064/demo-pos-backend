@@ -7,6 +7,8 @@ import me.asell.demo_pos.dto.response.ItemResponse;
 import me.asell.demo_pos.dto.response.PageResponse;
 import me.asell.demo_pos.dto.response.StockMovementResponse;
 import me.asell.demo_pos.entity.Item;
+import me.asell.demo_pos.entity.Order;
+import me.asell.demo_pos.entity.OrderItem;
 import me.asell.demo_pos.entity.StockMovement;
 import me.asell.demo_pos.entity.User;
 import me.asell.demo_pos.entity.enums.StockMovementType;
@@ -66,6 +68,20 @@ public class StockServiceImpl implements StockService {
 	public void recordOpeningStock(Item item, User performedBy) {
 		if (item.getStockQuantity() > 0) {
 			record(item, item.getStockQuantity(), StockMovementType.RESTOCK, OPENING_STOCK_REFERENCE, performedBy);
+		}
+	}
+
+	@Override
+	@Transactional
+	public void decrementForSale(Order order, User cashier) {
+		for (OrderItem line : order.getLines()) {
+			Item item = line.getItem();
+			int newQuantity = item.getStockQuantity() - line.getQuantity();
+			if (newQuantity < 0) {
+				throw new InsufficientStockException(item.getName(), item.getStockQuantity(), line.getQuantity());
+			}
+			item.setStockQuantity(newQuantity);
+			record(item, -line.getQuantity(), StockMovementType.SALE, order.getOrderNumber(), cashier);
 		}
 	}
 

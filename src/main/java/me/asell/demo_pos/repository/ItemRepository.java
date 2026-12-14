@@ -1,5 +1,6 @@
 package me.asell.demo_pos.repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -23,6 +24,11 @@ public interface ItemRepository extends JpaRepository<Item, Long>, JpaSpecificat
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select i from Item i where i.id = :id")
 	Optional<Item> findByIdForUpdate(@Param("id") Long id);
+
+	/** Locks several rows in id order (a fixed order avoids deadlocks between concurrent checkouts). */
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select i from Item i where i.id in :ids order by i.id")
+	List<Item> findAllByIdInForUpdate(@Param("ids") Collection<Long> ids);
 
 	@Query("select distinct i.category from Item i where i.category is not null and i.category <> '' order by i.category")
 	List<String> findDistinctCategories();

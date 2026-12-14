@@ -22,8 +22,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Loads demo data on first start (spec §9). Each section runs only when its table is empty.
- * Sample order history is added here by the reports feature.
+ * Loads demo data on first start (spec §9). Each section runs only when its table is empty;
+ * sample order history only while there is no order history (see {@link SampleOrderSeeder}).
  */
 @Slf4j
 @Component
@@ -37,6 +37,7 @@ public class DataSeeder implements CommandLineRunner {
 	private final ShopSettingsRepository shopSettingsRepository;
 	private final StockService stockService;
 	private final PasswordEncoder passwordEncoder;
+	private final SampleOrderSeeder sampleOrderSeeder;
 
 	@Override
 	@Transactional
@@ -45,6 +46,7 @@ public class DataSeeder implements CommandLineRunner {
 		seedShopSettings();
 		seedItems();
 		seedCustomers();
+		sampleOrderSeeder.seed();
 	}
 
 	private void seedShopSettings() {

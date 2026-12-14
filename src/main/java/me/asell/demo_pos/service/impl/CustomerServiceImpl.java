@@ -1,5 +1,6 @@
 package me.asell.demo_pos.service.impl;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -10,11 +11,13 @@ import me.asell.demo_pos.dto.response.CustomerDetailResponse;
 import me.asell.demo_pos.dto.response.CustomerResponse;
 import me.asell.demo_pos.dto.response.PageResponse;
 import me.asell.demo_pos.entity.Customer;
+import me.asell.demo_pos.entity.enums.OrderStatus;
 import me.asell.demo_pos.exception.DuplicateResourceException;
 import me.asell.demo_pos.exception.ResourceNotFoundException;
 import me.asell.demo_pos.mapper.CustomerMapper;
 import me.asell.demo_pos.repository.CustomerRepository;
 import me.asell.demo_pos.repository.CustomerSpecifications;
+import me.asell.demo_pos.repository.OrderRepository;
 import me.asell.demo_pos.security.SecurityUtils;
 import me.asell.demo_pos.service.CustomerService;
 import me.asell.demo_pos.util.MoneyUtils;
@@ -36,6 +39,7 @@ public class CustomerServiceImpl implements CustomerService {
 
 	private final CustomerRepository customerRepository;
 	private final CustomerMapper customerMapper;
+	private final OrderRepository orderRepository;
 
 	@Override
 	public PageResponse<CustomerResponse> search(String search, Boolean active, Pageable pageable) {
@@ -54,8 +58,9 @@ public class CustomerServiceImpl implements CustomerService {
 	@Override
 	public CustomerDetailResponse findById(Long id) {
 		Customer customer = getVisibleCustomer(id);
-		// Order totals are filled in by the orders feature; until then no customer has orders.
-		return customerMapper.toDetailResponse(customer, 0, MoneyUtils.ZERO);
+		long orderCount = orderRepository.countByCustomerIdAndStatus(id, OrderStatus.COMPLETED);
+		BigDecimal totalSpent = MoneyUtils.round(orderRepository.sumTotalByCustomerIdAndStatus(id, OrderStatus.COMPLETED));
+		return customerMapper.toDetailResponse(customer, orderCount, totalSpent);
 	}
 
 	@Override

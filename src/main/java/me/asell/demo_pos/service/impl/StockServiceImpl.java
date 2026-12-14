@@ -86,6 +86,16 @@ public class StockServiceImpl implements StockService {
 	}
 
 	@Override
+	@Transactional
+	public void restoreForVoid(Order order, User performedBy) {
+		for (OrderItem line : order.getLines()) {
+			Item item = line.getItem();
+			item.setStockQuantity(item.getStockQuantity() + line.getQuantity());
+			record(item, line.getQuantity(), StockMovementType.VOID_RETURN, order.getOrderNumber(), performedBy);
+		}
+	}
+
+	@Override
 	public PageResponse<StockMovementResponse> findMovements(Long itemId, Pageable pageable) {
 		if (!itemRepository.existsById(itemId)) {
 			throw new ResourceNotFoundException("Item", itemId);

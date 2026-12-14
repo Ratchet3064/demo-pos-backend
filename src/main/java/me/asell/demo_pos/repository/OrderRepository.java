@@ -1,6 +1,7 @@
 package me.asell.demo_pos.repository;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.Optional;
 
 import jakarta.persistence.LockModeType;
@@ -34,6 +35,10 @@ public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecific
 	Page<Order> findAll(Specification<Order> spec, Pageable pageable);
 
 	long countByCustomerIdAndStatus(Long customerId, OrderStatus status);
+
+	boolean existsByOrderDateBefore(LocalDateTime date);
+
+	boolean existsByOrderDateGreaterThanEqualAndOrderDateLessThan(LocalDateTime from, LocalDateTime to);
 
 	@Query("select coalesce(sum(o.total), 0) from Order o where o.customer.id = :customerId and o.status = :status")
 	BigDecimal sumTotalByCustomerIdAndStatus(@Param("customerId") Long customerId, @Param("status") OrderStatus status);

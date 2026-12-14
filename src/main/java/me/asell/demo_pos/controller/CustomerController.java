@@ -6,9 +6,12 @@ import me.asell.demo_pos.dto.request.CustomerRequest;
 import me.asell.demo_pos.dto.request.StatusUpdateRequest;
 import me.asell.demo_pos.dto.response.CustomerDetailResponse;
 import me.asell.demo_pos.dto.response.CustomerResponse;
+import me.asell.demo_pos.dto.response.OrderSummaryResponse;
 import me.asell.demo_pos.dto.response.PageResponse;
 import me.asell.demo_pos.service.CustomerService;
+import me.asell.demo_pos.service.OrderService;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -25,7 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Customers (spec §4.4, §6.4). Any logged-in user can view, create and edit; deactivating is
- * admin-only. {@code GET /{id}/orders} is added by the orders feature.
+ * admin-only.
  */
 @RestController
 @RequestMapping("/api/customers")
@@ -33,6 +36,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class CustomerController {
 
 	private final CustomerService customerService;
+	private final OrderService orderService;
 
 	@GetMapping
 	public PageResponse<CustomerResponse> search(
@@ -45,6 +49,13 @@ public class CustomerController {
 	@GetMapping("/{id}")
 	public CustomerDetailResponse findById(@PathVariable Long id) {
 		return customerService.findById(id);
+	}
+
+	/** The customer's orders, newest first (completed and voided). */
+	@GetMapping("/{id}/orders")
+	public PageResponse<OrderSummaryResponse> orders(@PathVariable Long id,
+			@PageableDefault(size = 10, sort = { "orderDate", "id" }, direction = Sort.Direction.DESC) Pageable pageable) {
+		return orderService.findByCustomer(id, pageable);
 	}
 
 	@PostMapping

@@ -5,9 +5,11 @@ import java.util.List;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import me.asell.demo_pos.entity.Customer;
 import me.asell.demo_pos.entity.Item;
 import me.asell.demo_pos.entity.User;
 import me.asell.demo_pos.entity.enums.Role;
+import me.asell.demo_pos.repository.CustomerRepository;
 import me.asell.demo_pos.repository.ItemRepository;
 import me.asell.demo_pos.repository.UserRepository;
 import me.asell.demo_pos.service.StockService;
@@ -19,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Loads demo data on first start (spec §9). Each section runs only when its table is empty.
- * Customers and orders are added here by their feature branches.
+ * Orders are added here by their feature branch.
  */
 @Slf4j
 @Component
@@ -29,6 +31,7 @@ public class DataSeeder implements CommandLineRunner {
 
 	private final UserRepository userRepository;
 	private final ItemRepository itemRepository;
+	private final CustomerRepository customerRepository;
 	private final StockService stockService;
 	private final PasswordEncoder passwordEncoder;
 
@@ -37,6 +40,30 @@ public class DataSeeder implements CommandLineRunner {
 	public void run(String... args) {
 		seedUsers();
 		seedItems();
+		seedCustomers();
+	}
+
+	private void seedCustomers() {
+		if (customerRepository.count() > 0) {
+			return;
+		}
+		List<Customer> customers = List.of(
+				customer("Kamal Silva", "0771234567", "kamal.silva@example.com", "12 Galle Road, Colombo 03"),
+				customer("Nimali Perera", "0712345678", "nimali.p@example.com", "45 Kandy Road, Kadawatha"),
+				customer("Ruwan Fernando", "0759876543", null, "8 Temple Lane, Negombo"),
+				customer("Dilani Jayasinghe", "0764567890", "dilani.j@example.com", null),
+				customer("Sunil Bandara", "0787654321", null, null),
+				customer("Ayesha Rahman", "0723456789", "ayesha.r@example.com", "22 Marine Drive, Wellawatte"),
+				customer("Tharindu Wickramasinghe", "0701122334", null, "5 Lake View, Kurunegala"),
+				customer("Shanika de Silva", "0778899001", "shanika.ds@example.com", "101 Hill Street, Dehiwala"),
+				customer("Pradeep Kumara", "0745566778", null, null),
+				customer("Malini Gunawardena", "0112345678", "malini.g@example.com", "3 Flower Road, Colombo 07"));
+		customerRepository.saveAll(customers);
+		log.info("Created {} demo customers.", customers.size());
+	}
+
+	private static Customer customer(String name, String phone, String email, String address) {
+		return Customer.builder().name(name).phone(phone).email(email).address(address).build();
 	}
 
 	private void seedUsers() {

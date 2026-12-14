@@ -1,10 +1,16 @@
 package me.asell.demo_pos.config;
 
+import java.math.BigDecimal;
+import java.util.List;
+
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import me.asell.demo_pos.entity.Item;
 import me.asell.demo_pos.entity.User;
 import me.asell.demo_pos.entity.enums.Role;
+import me.asell.demo_pos.repository.ItemRepository;
 import me.asell.demo_pos.repository.UserRepository;
+import me.asell.demo_pos.service.StockService;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -13,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Loads demo data on first start (spec §9). Each section runs only when its table is empty.
- * Items, customers and orders are added here by their feature branches.
+ * Customers and orders are added here by their feature branches.
  */
 @Slf4j
 @Component
@@ -22,12 +28,15 @@ import org.springframework.transaction.annotation.Transactional;
 public class DataSeeder implements CommandLineRunner {
 
 	private final UserRepository userRepository;
+	private final ItemRepository itemRepository;
+	private final StockService stockService;
 	private final PasswordEncoder passwordEncoder;
 
 	@Override
 	@Transactional
 	public void run(String... args) {
 		seedUsers();
+		seedItems();
 	}
 
 	private void seedUsers() {
@@ -45,6 +54,67 @@ public class DataSeeder implements CommandLineRunner {
 				.username(username)
 				.passwordHash(passwordEncoder.encode(rawPassword))
 				.role(role)
+				.build();
+	}
+
+	private void seedItems() {
+		if (itemRepository.count() > 0) {
+			return;
+		}
+		User admin = userRepository.findAll().stream()
+				.filter(u -> u.getRole() == Role.ADMIN)
+				.findFirst()
+				.orElse(null);
+		if (admin == null) {
+			log.warn("No admin user found; skipping demo items.");
+			return;
+		}
+
+		// sku, name, category, unit, cost, selling, stock, reorder level
+		List<Item> items = List.of(
+				item("GRC-001", "Anchor Milk Powder 400g", "Groceries", "pcs", "1020.00", "1150.00", 40, 10),
+				item("GRC-002", "Samba Rice 5kg", "Groceries", "pack", "1250.00", "1450.00", 25, 8),
+				item("GRC-003", "White Sugar 1kg", "Groceries", "pack", "245.00", "290.00", 60, 15),
+				item("GRC-004", "Red Dhal 1kg", "Groceries", "pack", "330.00", "395.00", 8, 10),
+				item("GRC-005", "Wheat Flour 1kg", "Groceries", "pack", "190.00", "230.00", 50, 15),
+				item("BEV-001", "Cola 1.5L", "Beverages", "bottle", "380.00", "450.00", 48, 12),
+				item("BEV-002", "Ginger Beer 1L", "Beverages", "bottle", "260.00", "320.00", 5, 12),
+				item("BEV-003", "Mineral Water 1.5L", "Beverages", "bottle", "90.00", "130.00", 120, 24),
+				item("BEV-004", "Orange Juice 1L", "Beverages", "pcs", "480.00", "560.00", 0, 6),
+				item("BEV-005", "Ceylon Black Tea 200g", "Beverages", "pack", "520.00", "620.00", 30, 10),
+				item("SNK-001", "Lemon Puff Biscuits 200g", "Snacks", "pack", "180.00", "220.00", 36, 12),
+				item("SNK-002", "Cream Crackers 490g", "Snacks", "pack", "360.00", "430.00", 22, 10),
+				item("SNK-003", "Potato Chips 100g", "Snacks", "pack", "210.00", "260.00", 9, 10),
+				item("SNK-004", "Chocolate Bar 50g", "Snacks", "pcs", "140.00", "180.00", 60, 20),
+				item("SNK-005", "Roasted Cashews 100g", "Snacks", "pack", "650.00", "780.00", 12, 5),
+				item("HSH-001", "Sunlight Soap", "Household", "pcs", "98.00", "120.00", 80, 20),
+				item("HSH-002", "Dishwash Liquid 500ml", "Household", "bottle", "340.00", "410.00", 25, 8),
+				item("HSH-003", "Laundry Powder 1kg", "Household", "pack", "590.00", "690.00", 16, 6),
+				item("HSH-004", "Toilet Paper 4 Rolls", "Household", "pack", "420.00", "495.00", 3, 8),
+				item("HSH-005", "Mosquito Coils 10pcs", "Household", "pack", "160.00", "200.00", 40, 10),
+				item("PSC-001", "Toothpaste 120g", "Personal Care", "pcs", "280.00", "340.00", 35, 10),
+				item("PSC-002", "Shampoo 180ml", "Personal Care", "bottle", "520.00", "620.00", 11, 6),
+				item("PSC-003", "Bath Soap 100g", "Personal Care", "pcs", "135.00", "165.00", 70, 20),
+				item("PSC-004", "Hand Sanitizer 250ml", "Personal Care", "bottle", "450.00", "540.00", 2, 5),
+				item("PSC-005", "Disposable Razors 5pcs", "Personal Care", "pack", "390.00", "470.00", 15, 5));
+
+		for (Item item : itemRepository.saveAll(items)) {
+			stockService.recordOpeningStock(item, admin);
+		}
+		log.info("Created {} demo items.", items.size());
+	}
+
+	private static Item item(String sku, String name, String category, String unit, String cost, String selling,
+			int stock, int reorderLevel) {
+		return Item.builder()
+				.sku(sku)
+				.name(name)
+				.category(category)
+				.unit(unit)
+				.costPrice(new BigDecimal(cost))
+				.sellingPrice(new BigDecimal(selling))
+				.stockQuantity(stock)
+				.reorderLevel(reorderLevel)
 				.build();
 	}
 }

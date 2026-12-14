@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import me.asell.demo_pos.dto.response.ApiErrorResponse;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.core.PropertyReferenceException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
@@ -56,6 +57,11 @@ public class GlobalExceptionHandler {
 	public ResponseEntity<ApiErrorResponse> handleBadRequest(Exception ex) {
 		log.debug("Malformed request: {}", ex.getMessage());
 		return build(ErrorCode.BAD_REQUEST, "The request is malformed or has invalid parameter values.", null);
+	}
+
+	@ExceptionHandler(PropertyReferenceException.class)
+	public ResponseEntity<ApiErrorResponse> handleBadSortProperty(PropertyReferenceException ex) {
+		return build(ErrorCode.BAD_REQUEST, "Cannot sort by '" + ex.getPropertyName() + "'.", null);
 	}
 
 	@ExceptionHandler(DataIntegrityViolationException.class)
